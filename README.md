@@ -13,8 +13,8 @@ node scripts/verify-live.cjs   # 배포 후 공개 사이트 점검
 - 한국어 가이드: `scripts/ko-guides.cjs`, 질문: `scripts/ko-faq.cjs`, 도구와 안내 페이지: `scripts/ko-pages.cjs`
 - 도구 로직: `assets/ko/core.js`, 화면: `assets/ko/tools.js`, 모양: `assets/ko/ko.css`
 - 실험 자료: `assets/evidence/`. `node scripts/fixtures.cjs`로 폴더·중복 시험 자료를 다시 만듭니다.
-- 영어판 원본: `content/en/`(보존본). 빌드할 때 `/en/` 주소로 바뀝니다.
-- 문의 이메일을 정하면 `scripts/build-site.cjs`의 `CONTACT_EMAIL`에 넣습니다.
+- 영어판은 2026-12-04에 내렸습니다. 이전 주소는 `_redirects`로 같은 주제의 한국어 페이지에 연결되며, 원본은 Git 기록(커밋 6f81225)에 있습니다.
+- 문의 이메일은 운영자가 환경 변수 `KYD_CONTACT_EMAIL`로 설정하고 `node scripts/publish-contact.cjs`로 배포합니다. 변수 없이 빌드하면 이메일이 빠집니다.
 
 ## 원칙
 

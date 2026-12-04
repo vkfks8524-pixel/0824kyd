@@ -31,25 +31,7 @@
     "/contact/",
     "/privacy/",
     "/terms/",
-    "/updates/",
-    "/en/about/",
-    "/en/contact/",
-    "/en/editorial-policy/",
-    "/en/guides/back-up-live-photos/",
-    "/en/guides/before-deleting-photos/",
-    "/en/guides/google-photos-takeout-json-dates/",
-    "/en/guides/",
-    "/en/guides/photo-recovery-drill/",
-    "/en/guides/plan-photo-backup-space/",
-    "/en/guides/verify-a-file-copy/",
-    "/en/",
-    "/en/methods/",
-    "/en/privacy/",
-    "/en/tools/file-copy-check/",
-    "/en/tools/",
-    "/en/tools/photo-backup-check/",
-    "/en/tools/storage-planner/",
-    "/en/updates/"
+    "/updates/"
   ],
   "guides": [
     "/guides/photo-size-quality-test/",
@@ -78,23 +60,95 @@
   "redirects": [
     [
       "/guides/before-deleting-photos/",
-      "/en/guides/before-deleting-photos/"
+      "/guides/photo-sync-vs-backup/"
     ],
     [
       "/guides/verify-a-file-copy/",
-      "/en/guides/verify-a-file-copy/"
+      "/guides/verify-copied-photo/"
     ],
     [
       "/guides/plan-photo-backup-space/",
-      "/en/guides/plan-photo-backup-space/"
+      "/guides/backup-space-plan/"
     ],
     [
       "/guides/google-photos-takeout-json-dates/",
-      "/en/guides/google-photos-takeout-json-dates/"
+      "/guides/google-takeout-photo-dates/"
     ],
     [
       "/guides/back-up-live-photos/",
-      "/en/guides/back-up-live-photos/"
+      "/guides/live-photo-backup/"
+    ],
+    [
+      "/en/guides/google-photos-takeout-json-dates/",
+      "/guides/google-takeout-photo-dates/"
+    ],
+    [
+      "/en/guides/plan-photo-backup-space/",
+      "/guides/backup-space-plan/"
+    ],
+    [
+      "/en/guides/before-deleting-photos/",
+      "/guides/photo-sync-vs-backup/"
+    ],
+    [
+      "/en/guides/photo-recovery-drill/",
+      "/guides/photo-recovery-drill/"
+    ],
+    [
+      "/en/guides/back-up-live-photos/",
+      "/guides/live-photo-backup/"
+    ],
+    [
+      "/en/guides/verify-a-file-copy/",
+      "/guides/verify-copied-photo/"
+    ],
+    [
+      "/en/tools/photo-backup-check/",
+      "/tools/photo-backup-check/"
+    ],
+    [
+      "/en/tools/file-copy-check/",
+      "/tools/file-copy-check/"
+    ],
+    [
+      "/en/tools/storage-planner/",
+      "/tools/storage-planner/"
+    ],
+    [
+      "/en/editorial-policy/",
+      "/editorial-policy/"
+    ],
+    [
+      "/en/methods/",
+      "/methods/"
+    ],
+    [
+      "/en/contact/",
+      "/contact/"
+    ],
+    [
+      "/en/privacy/",
+      "/privacy/"
+    ],
+    [
+      "/en/updates/",
+      "/updates/"
+    ],
+    [
+      "/en/guides/",
+      "/guides/"
+    ],
+    [
+      "/en/tools/",
+      "/tools/"
+    ],
+    [
+      "/en/about/",
+      "/about/"
+    ],
+    [
+      "/en/",
+      "/"
     ]
   ],
   "retired": [
