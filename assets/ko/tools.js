@@ -150,7 +150,7 @@
       abort = new AbortController(); $('folder-stop').hidden = false; const exact = form.elements.depth.value === 'exact';
       try {
         const r = await C.compareFolders(list(a), list(b), { exact, signal: abort.signal, progress: (d, t) => { if (d === t || d % 20 === 0) say('folder-status', `${t.toLocaleString()}개 중 ${d.toLocaleString()}개 확인`); } });
-        const kinds = [['missing', '백업에 없음'], ['different', '이름은 같지만 내용이 다름'], ['unreadable', '읽지 못함'], ['moved', '백업의 다른 위치에 있음']];
+        const kinds = [['missing', exact ? '백업에서 찾지 못함' : '같은 경로에 없음'], ['different', exact ? '같은 경로에 내용이 다름' : '같은 경로에 크기가 다름'], ['unreadable', '읽지 못함'], ['moved', '백업의 다른 위치에 있음']];
         rows = [['상태', '원본 경로', '크기(바이트)', '백업 위치']];
         for (const [k, label] of kinds) {
           r[k].forEach(x => rows.push([label, x.path, x.size, x.at || '']));
@@ -161,7 +161,7 @@
         r.same.forEach(x => rows.push([exact ? '내용까지 같음' : '이름과 크기가 같음', x.path, x.size, x.path]));
         $('folder-result').hidden = false;
         const bad = r.missing.length + r.different.length + r.unreadable.length;
-        say('folder-status', `원본 ${r.checked.toLocaleString()}개 중 ${exact ? '내용까지 같은' : '이름과 크기가 같은'} 파일 ${r.same.length.toLocaleString()}개. ` + (bad ? `확인이 필요한 파일 ${bad.toLocaleString()}개가 있습니다.` : '빠진 파일을 찾지 못했습니다.') + ` 백업 폴더에만 있는 파일 ${r.extra.toLocaleString()}개.`);
+        say('folder-status', `원본 ${r.checked.toLocaleString()}개 중 ${exact ? '내용까지 같은' : '이름과 크기가 같은'} 파일 ${r.same.length.toLocaleString()}개. ` + (bad ? `확인이 필요한 파일 ${bad.toLocaleString()}개가 있습니다.` : (exact ? '원본과 대조해 빠진 내용을 찾지 못했습니다.' : '같은 경로와 크기를 확인했습니다. 내용은 검사하지 않았습니다.')) + ` 원본과 경로가 다른 백업 파일 ${r.extra.toLocaleString()}개(이동한 파일 포함).`);
       } catch (e) { say('folder-status', e.message); } finally { $('folder-stop').hidden = true; abort = null; }
     }));
     $('folder-stop').addEventListener('click', () => abort && abort.abort());
@@ -178,30 +178,124 @@
     const valid = ([w, h]) => Number.isInteger(w) && Number.isInteger(h) && w >= 50 && h >= 50 && w <= 4000 && h <= 4000;
     const num = id => Number($(id).value);
     const rect = () => { const [w, h] = size(); return C.cropRect(bmp.width, bmp.height, w / h, num('id-zoom') / 100, num('id-x') / 100, num('id-y') / 100); };
-    function draw() {
-      $('id-custom').hidden = $('id-preset').value !== 'custom'; $('id-out').hidden = true;
-      const s = size(); if (!valid(s)) return; const [w, h] = s, k = 420 / h; view.height = 420; view.width = Math.max(1, Math.round(w * k));
-      x.fillStyle = '#e6eee3'; x.fillRect(0, 0, view.width, view.height); if (!bmp) return;
-      const r = rect(); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, r.x, r.y, r.w, r.h, 0, 0, view.width, view.height);
-      say('id-info', r.w < w ? `잘라낸 영역이 ${Math.round(r.w)}×${Math.round(r.h)}픽셀이라 목표(${w}×${h})보다 작습니다. 확대되어 흐려질 수 있습니다.` : `잘라낸 영역 ${Math.round(r.w)}×${Math.round(r.h)}픽셀 → ${w}×${h}픽셀`);
-      if ($('id-preset').value === 'passport' && $('id-guide').checked) {
-        const min = 3.2 / 4.5 * view.height, maxH = 3.6 / 4.5 * view.height, top = (view.height - maxH) / 2 * 0.6;
-        x.strokeStyle = '#d5472b'; x.setLineDash([6, 5]); x.lineWidth = 2; [top, top + min, top + maxH].forEach(y => { x.beginPath(); x.moveTo(0, y); x.lineTo(view.width, y); x.stroke(); }); x.setLineDash([]);
+    let source = null, revision = 0, movedLines = new Set();
+    const passport = () => $('id-preset').value === 'passport';
+    function inspectSource() {
+      $('id-readout').hidden = !source;
+      $('id-passport-rows').hidden = !passport();
+      if (!source) return;
+      const { w, h, file, type, demo } = source;
+      const result = C.passportFile(w, h, file.size, type, file.name);
+      say('id-input-title', demo ? '예시 그림 · 제출용으로 쓸 수 없습니다' : '선택한 원본');
+      say('id-input-size', w + '×' + h + '픽셀 · ' + file.size.toLocaleString('ko-KR') + '바이트 · ' + ({jpeg:'JPEG',png:'PNG',webp:'WebP',heif:'HEIF 계열'}[type] || '기타 형식'));
+      const entries = [
+        [result.format, result.format ? 'JPG 형식과 확장자 일치' : '온라인 재발급에는 JPG 형식과 .jpg 또는 .jpeg 확장자가 필요합니다.'],
+        [result.dimensions, result.recommended ? '권장 크기 413×531픽셀' : result.dimensions ? '허용 범위 안에 있습니다. 권장 크기는 413×531픽셀입니다.' : '가로 395~431, 세로 507~550픽셀을 벗어납니다.'],
+        [result.small, result.small ? '500KB 이하' : '500,000바이트 초과. 용량을 줄여 주세요.']
+      ];
+      $('id-findings').replaceChildren(...entries.map(([pass, text]) => make('li', (pass ? '충족 · ' : '확인 필요 · ') + text, pass ? 'met' : 'review')));
+      say('id-advice', demo ? '예시에서 두 선을 움직여 길이가 어떻게 달라지는지 확인해 보세요.' :
+        result.ok ? '파일 조건 3개를 충족합니다. 원본을 다시 저장하기 전에 촬영 시기와 얼굴 크기, 배경을 확인하세요.' :
+        w < 395 || h < 507 ? '더 큰 원본을 찾아보세요. 작은 사진을 확대해도 디테일은 복원되지 않습니다.' : '아래에서 여권 크기로 맞춘 뒤 JPG 사본을 만들 수 있습니다.');
+    }
+    function draw(event) {
+      revision++;
+      const line = event && ['id-crown', 'id-chin'].includes(event.target.id);
+      if (line) movedLines.add(event.target.id);
+      else if (!event || event.target.id !== 'id-guide') {
+        movedLines.clear();
+        if (!$('id-out').hidden) say('id-status', '설정이 바뀌었습니다. 새로 만들어 주세요.');
+        $('id-out').hidden = true;
+        release(); $('id-link').removeAttribute('href');
+      }
+      const isPass = passport();
+      $('id-guide').closest('label').hidden = !isPass;
+      $('id-kb').max = isPass ? '500' : '20000';
+      $('id-kb').placeholder = isPass ? '기본 500KB' : '비워 두면 화질 우선';
+      $('id-custom').hidden = $('id-preset').value !== 'custom';
+      if (!event || event.target.id === 'id-preset') inspectSource();
+      const show = bmp && isPass && $('id-guide').checked;
+      $('id-measure').hidden = !show;
+      view.hidden = !bmp;
+      const s = size();
+      if (!valid(s)) { view.hidden = true; say('id-info','가로·세로는 각각 50~4000픽셀입니다.'); return; }
+      const [w, h] = s, k = Math.min(420 / h, 520 / w);
+      view.height = Math.max(1, Math.round(h*k)); view.width = Math.max(1, Math.round(w*k));
+      if (!bmp) { say('id-info', ''); return; }
+      const r = rect(); x.fillStyle = '#fff'; x.fillRect(0,0,view.width,view.height); x.imageSmoothingQuality = 'high';
+      x.drawImage(bmp, r.x, r.y, r.w, r.h, 0, 0, view.width, view.height);
+      say('id-info', '잘라낸 영역 ' + Math.round(r.w) + '×' + Math.round(r.h) + '픽셀 → ' + w + '×' + h + '픽셀' + (r.w + .001 < w ? ' · 확대되어 흐려질 수 있습니다.' : ''));
+      if (show) {
+        const top = num('id-crown'), chin = num('id-chin'), m = C.headLength(top, chin);
+        say('id-top-val', top + 'px'); say('id-bottom-val', chin + 'px');
+        const note = !m ? '턱 끝 선을 정수리 선보다 아래에 놓으세요.' :
+          m.pixels + 'px · 약 ' + m.mm.toFixed(2) + 'mm · ' + (m.inRange ? '32~36mm 범위 안' : '32~36mm 범위 밖');
+        say('id-measured', (movedLines.size === 2 ? '수동 측정값 · ' : '예시 위치가 포함된 값 · ') + note);
+        [top,chin].forEach((value,i) => {
+          const y = value * view.height / 531, tag = Math.min(view.height - 21, Math.max(0, y - 10));
+          x.setLineDash([7,3]); x.beginPath(); x.moveTo(0,y); x.lineTo(view.width,y);
+          x.lineWidth = 4; x.strokeStyle = 'white'; x.stroke();
+          x.lineWidth = 2; x.fillStyle = x.strokeStyle = i ? '#9a3c11' : '#006050'; x.stroke(); x.setLineDash([]);
+          x.fillRect(0,tag,23,21); x.fillStyle = 'white'; x.font='bold 14px sans-serif'; x.fillText(String(i+1),7,tag+15);
+        });
       }
     }
-    async function load() { const f = input.files[0]; if (bmp) bmp.close(); bmp = null; if (!f) return draw(); try { bmp = await decode(f); $('id-zoom').value = 100; $('id-x').value = $('id-y').value = 50; say('id-status', `${bmp.width}×${bmp.height}픽셀 사진을 열었습니다.`); } catch (e) { say('id-status', e.message); } draw(); }
-    input.addEventListener('change', load); form.addEventListener('input', e => { if (e.target !== input) draw(); });
+    let loading = 0;
+    async function load(file, demo = false) {
+      const ticket = ++loading;
+      if (bmp) bmp.close();
+      bmp = source = drag = null; draw();
+      if (!file) return say('id-status','사진을 선택해 주세요.');
+      try {
+        const type = C.kind(new Uint8Array(await file.slice(0,16).arrayBuffer()));
+        if (type === 'unknown') throw new Error('JPG, PNG, WebP 또는 지원되는 HEIC 사진을 선택하세요.');
+        const image = await decode(file);
+        if (ticket !== loading) { image.close(); return; }
+        bmp = image; source = { w: bmp.width, h: bmp.height, file, type, demo };
+        $('id-zoom').value = 100; $('id-x').value = $('id-y').value = 50;
+        $('id-crown').value = 40; $('id-chin').value = 440;
+        say('id-status', demo ? '연습용 도형입니다. 실제 제출에는 본인의 사진을 사용하세요.' : '원본을 열었습니다.');
+      } catch (e) { if (ticket === loading) say('id-status', e.message); }
+      if (ticket === loading) draw();
+    }
+    $('id-demo').addEventListener('click', async () => {
+      const ticket = ++loading;
+      const c = document.createElement('canvas'); c.width = 413; c.height = 531;
+      const d = c.getContext('2d');
+      d.fillStyle = '#fff'; d.fillRect(0,0,413,531);
+      d.fillStyle = '#205c52'; d.beginPath(); d.ellipse(206,555,210,112,0,0,2*Math.PI); d.fill();
+      d.fillStyle = '#b8cfc6'; d.fillRect(155,365,102,107);
+      d.fillStyle = '#cee4da'; d.beginPath(); d.ellipse(206,240,147,200,0,0,2*Math.PI); d.fill();
+      d.fillStyle = '#234c48'; d.font = 'bold 17px sans-serif'; d.textAlign = 'center'; d.fillText('연습용 도형',206,236);
+      d.font = '15px sans-serif'; d.fillText('400 px',206,263);
+      const blob = await encode(c,'image/jpeg',.9);
+      if (ticket !== loading) return;
+      input.value = ''; $('id-preset').value = 'passport'; $('id-guide').checked = true; $('id-kb').value = '';
+      await load(new File([blob], 'sample.jpg', {type:'image/jpeg'}), true);
+    });
+    input.addEventListener('change', () => load(input.files[0]));
+    form.addEventListener('reset', () => { ++loading; setTimeout(() => load(null),0); });
+    form.addEventListener('input', e => { if (e.target !== input) draw(e); });
+
+
     let drag = null;
     view.addEventListener('pointerdown', e => { if (!bmp) return; drag = { px: e.clientX, py: e.clientY, x: num('id-x'), y: num('id-y') }; view.setPointerCapture(e.pointerId); });
     view.addEventListener('pointermove', e => { if (!drag) return; const r = rect(), box = view.getBoundingClientRect(), sx = bmp.width - r.w, sy = bmp.height - r.h, clamp = v => Math.min(100, Math.max(0, v)); if (sx > 0) $('id-x').value = clamp(drag.x - (e.clientX - drag.px) / box.width * r.w / sx * 100); if (sy > 0) $('id-y').value = clamp(drag.y - (e.clientY - drag.py) / box.height * r.h / sy * 100); draw(); });
     ['pointerup', 'pointercancel'].forEach(t => view.addEventListener(t, () => { drag = null; }));
     form.addEventListener('submit', guard(form, async () => {
       if (!bmp) return say('id-status', '사진을 먼저 선택해 주세요.'); const s = size(); if (!valid(s)) return say('id-status', '가로와 세로는 50~4000픽셀 정수로 입력해 주세요.');
-      const limit = $('id-kb').value.trim() === '' ? 0 : Number($('id-kb').value) * 1000; if (limit && !(limit >= 5000)) return say('id-status', '최대 용량은 5KB 이상으로 입력하거나 비워 두세요.');
-      const [w, h] = s, canvas = paint(bmp, rect(), w, h); let found;
-      if (limit) { found = await C.searchQuality(q => encode(canvas, 'image/jpeg', q), limit); if (!found) return say('id-status', '이 픽셀 크기로는 해당 용량까지 줄일 수 없습니다.'); } else found = { blob: await encode(canvas, 'image/jpeg', 0.95), quality: 0.95 };
-      const out = C.setJpegDpi(await read(found.blob), 300), blob = new Blob([out], { type: 'image/jpeg' }); release();
-      const a = $('id-link'); a.href = url(blob); a.download = `kyd-photo-${w}x${h}.jpg`; $('id-out').hidden = false; say('id-status', `${w}×${h}픽셀, 300DPI, ${C.bytes(out.length)}로 만들었습니다. 원본은 바뀌지 않았습니다.`);
+      const limit = $('id-kb').value.trim() === '' ? (passport() ? 500000 : 0) : Number($('id-kb').value) * 1000; if (limit && !(limit >= 5000)) return say('id-status', '최대 용량은 5KB 이상으로 입력하거나 비워 두세요.');
+      const original = revision;
+      try {
+        const [w, h] = s, canvas = paint(bmp, rect(), w, h); let found;
+      if (limit) { found = await C.searchQuality(q => encode(canvas, 'image/jpeg', q), limit); if (revision !== original) return; if (!found) return say('id-status', '이 픽셀 크기로는 해당 용량까지 줄일 수 없습니다.'); } else found = { blob: await encode(canvas, 'image/jpeg', 0.95), quality: 0.95 };
+      const out = C.setJpegDpi(await read(found.blob), 300), blob = new Blob([out], { type: 'image/jpeg' });
+        if (revision !== original) return;
+        if (limit && out.length > limit) return say('id-status','결과가 설정한 용량을 초과했습니다. 최대 용량을 조금 낮춰 다시 시도하세요.');
+        const dpi = out[13] === 1 && out[14] === 1 && out[15] === 44 && out[16] === 1 && out[17] === 44;
+        release();
+      const a = $('id-link'); a.href = url(blob); a.download = `kyd-photo-${w}x${h}.jpg`; $('id-out').hidden = false; say('id-status', (source.demo ? '연습용 그림 · ' : '') + w + '×' + h + '픽셀 · ' + (dpi ? '300DPI · ' : 'DPI 기록 확인 필요 · ') + out.length.toLocaleString('ko-KR') + '바이트 · JPG 사본을 만들었습니다.');
+      } catch (err) { if (revision === original) say('id-status', '이미지를 만들지 못했습니다. 입력 크기와 기기의 여유 메모리를 확인하세요.'); }
     }));
     draw();
   }

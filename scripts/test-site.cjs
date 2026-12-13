@@ -51,6 +51,17 @@ let n = 0; const ok = (v, m) => { n++; assert.ok(v, m); }, eq = (a, b, m) => { n
   const plan = C.storagePlan({ current: 120, growth: 4, months: 12, versions: 30, reserve: 20, free: 200 }); ok(Math.abs(plan.budget - 247.5) < 1e-9 && Math.abs(plan.stress - 307.5) < 1e-9 && Math.abs(plan.gap - 47.5) < 1e-9);
   for (const bad of [{ months: 1.5 }, { current: '' }, { reserve: 60 }, { free: 'x' }]) { assert.throws(() => C.storagePlan({ current: 1, growth: 1, months: 1, versions: 1, reserve: 1, free: 1, ...bad })); n++; }
 
+  for (const [w,h,n,type,name,want] of [
+    [395,507,500000,'jpeg','photo.JPG',true], [431,550,499999,'jpeg','file.JPEG',true],
+    [394,531,10,'jpeg','a.jpg',false], [432,531,10,'jpeg','a.jpg',false],
+    [413,506,10,'jpeg','a.jpg',false], [413,551,10,'jpeg','a.jpg',false],
+    [413,531,500001,'jpeg','photo.jpeg',false], [413,531,0,'jpeg','empty.jpg',false],
+    [413,531,10,'png','renamed.jpg',false], [413,531,10,'jpeg','wrong.png',false]
+  ]) eq(C.passportFile(w,h,n,type,name).ok,want);
+  eq(C.headLength(40,440).mm.toFixed(2),'33.90');
+  for (const px of [377,378,424,425]) eq(C.headLength(0,px).inRange,px===378||px===424);
+  eq(C.headLength(10,10),null); eq(C.headLength(42,25),null);
+
   // Built pages
   const manifest = JSON.parse(fs.readFileSync(path.join(pub, 'site-manifest.json'))), sitemap = fs.readFileSync(path.join(pub, 'sitemap.xml'), 'utf8'); eq([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => m[1]), manifest.urls.map(u => origin + u));
   const titles = new Set(), descs = new Set(), read = u => fs.readFileSync(path.join(pub, u.slice(1), 'index.html'), 'utf8');
@@ -73,6 +84,15 @@ let n = 0; const ok = (v, m) => { n++; assert.ok(v, m); }, eq = (a, b, m) => { n
   for (const u of manifest.guides) { const h = read(u); ok(h.includes('id="faq"') && h.includes('class="summary"') && (h.includes('확인한 출처') || h.includes('확인 방법')), u); ok(h.match(/<article[\s\S]*<\/article>/)[0].replace(/<[^>]+>/g, '').length > 1300, 'depth ' + u); }
   for (const u of manifest.tools) { const js = fs.readFileSync(path.join(root, 'assets/ko/tools.js'), 'utf8'), h = read(u); ok(/<form id="/.test(h) && js.includes(`$('${h.match(/<form id="([^"]+)/)[1]}')`), u); }
   ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie/.test(['core', 'tools'].map(f => fs.readFileSync(path.join(root, `assets/ko/${f}.js`), 'utf8')).join('')), 'tools have no network or storage');
+  const series = JSON.parse(read('/').match(/data-series="([^"]+)"/)[1].replaceAll('&quot;', '"'));
+  const data = require('../assets/evidence/photo-compress-20261124.json');
+  eq(series.flat().length,96);
+  eq(series,data.photos.map(p=>p.table.map(([size,,format,q,b])=>[size,format,q,b])));
+  for (const u of ['/tools/id-photo/', '/tools/folder-compare/']) ok(read(u).includes('예시') || read(u).includes('시험 파일'));
+  for (const name of ['bench','trial']) {
+    const code = fs.readFileSync(path.join(pub,'assets/ko',name+'.js'),'utf8');
+    ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie/.test(code), name);
+  }
   const red = fs.readFileSync(path.join(pub, '_redirects'), 'utf8'); for (const [a, b] of manifest.redirects) { ok(red.includes(`${a} ${b} 301`)); ok(!fs.existsSync(path.join(pub, a.slice(1), 'index.html'))); ok(fs.existsSync(path.join(pub, b.slice(1), 'index.html'))); }
   const worker = (await import('data:text/javascript;base64,' + fs.readFileSync(path.join(pub, '_worker.js')).toString('base64'))).default, env = { ASSETS: { fetch: () => new Response('asset') } };
   for (const u of ['/posts/x/', ...manifest.retired]) { const res = await worker.fetch(new Request(origin + u), env); eq(res.status, 404); ok((await res.text()).includes('noindex')); }

@@ -323,6 +323,18 @@
     return Object.assign({}, n, { budget, gap: budget - n.free, stress: total(n.growth * 2), gib: budget * 1e9 / 1073741824 });
   }
 
-  const api = { kind, jpegSegments, parseTiff, inspect, strip, minimalExif, setJpegDpi, crc32, zip, uniqueNames, sameContent, findDuplicates, compareFolders, relative, csv, fitWithin, searchQuality, cropRect, bytes, storagePlan, concat };
+  // Ministry of Foreign Affairs, online renewal file limits. This checks file properties only.
+  function passportFile(w, h, size, type, name) {
+    const format = type === 'jpeg' && /\.jpe?g$/i.test(name);
+    const dimensions = w >= 395 && w <= 431 && h >= 507 && h <= 550;
+    const small = size > 0 && size <= 500000;
+    return { format, dimensions, small, recommended: w === 413 && h === 531, ok: format && dimensions && small };
+  }
+  function headLength(top, bottom) {
+    if (!(top >= 0 && bottom <= 531 && bottom > top)) return null;
+    const pixels = bottom - top;
+    return { pixels, mm: pixels * 45 / 531, inRange: pixels * 45 >= 32 * 531 && pixels * 45 <= 36 * 531 };
+  }
+  const api = { passportFile, headLength, kind, jpegSegments, parseTiff, inspect, strip, minimalExif, setJpegDpi, crc32, zip, uniqueNames, sameContent, findDuplicates, compareFolders, relative, csv, fitWithin, searchQuality, cropRect, bytes, storagePlan, concat };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KYDCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
