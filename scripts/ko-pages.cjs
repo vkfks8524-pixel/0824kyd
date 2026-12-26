@@ -6,15 +6,34 @@ const ol = a => `<ol>${a.map(x => `<li>${x}</li>`).join('')}</ol>`, ul = a => `<
 
 const tools = [
 { slug: 'photo-compress', name: '사진 용량 줄이기', icon: '↘', group: '사진', short: '여러 장을 한 번에 줄이고, 100KB처럼 정해진 용량에 맞출 수 있습니다.', guide: ['photo-size-quality-test', 'heic-to-jpg'],
-  title: '사진 용량 줄이기 (JPG 압축·목표 KB 맞추기)', description: '사진을 업로드하지 않고 브라우저 안에서 용량을 줄입니다. 최대 50장, 긴 변 크기와 화질 또는 목표 KB를 지정해 JPG·WebP로 저장하세요.',
+  title: '사진 용량 줄이기 (JPG 압축·목표 KB 맞추기)', description: '100KB·500KB 등 목표 용량 안에서 해상도와 화질을 다르게 맞춘 결과를 확대해 고르세요. 사진을 보내지 않고 기기에서 JPG·WebP로 저장합니다.',
   ui: `<form id="compress-form">${drop('compress-drop', 'compress-files', true, IMG, '사진 선택 (최대 50장)', '여기로 끌어다 놓아도 됩니다. HEIC는 사파리에서만 열립니다.')}
-<fieldset><legend>줄이는 방법</legend><label class="check"><input type="radio" name="mode" value="quality" checked><span>화질을 정해서 줄이기</span></label><label class="check"><input type="radio" name="mode" value="target"><span>목표 용량(KB)에 맞추기</span></label></fieldset>
+<div class="sample-line"><span>글자는 크게, 무늬는 선명하게. 어느 쪽이 나을까요?</span><button type="button" id="pair-sample" class="secondary">예시로 100KB 비교</button></div>
+<fieldset><legend>줄이는 방법</legend><label class="check"><input type="radio" name="mode" value="quality" checked><span>화질을 정해서 줄이기</span></label><label class="check"><input type="radio" name="mode" value="target"><span>목표 용량(KB)에 맞추기</span></label>
+<label class="check"><input type="radio" name="mode" value="pair"><span>같은 용량 안에서 해상도와 화질 비교하기 (1장)</span></label></fieldset>
 <div id="quality-box"><label for="compress-quality">화질 <output id="quality-value">85</output></label><input id="compress-quality" type="range" min="40" max="95" value="85"></div>
-<div id="target-box" hidden><label for="compress-target">목표 용량 (KB)</label><input id="compress-target" type="number" min="10" max="20000" value="500" inputmode="numeric"><p class="micro">1KB는 1,000바이트로 계산합니다. 화질로 맞추지 못하면 크기를 조금씩 줄입니다.</p></div>
+<div id="target-box" hidden><label for="compress-target">목표 용량 (KB)</label><input id="compress-target" type="number" min="10" max="20000" value="500" inputmode="numeric"><p class="micro">1KB는 1,000바이트로 계산합니다. 화질로 맞추지 못하면 크기를 조금씩 줄입니다.</p><p class="micro" id="pair-help" hidden>선택한 긴 변을 상한으로 두고 화질 40 이상과 85 이상을 비교합니다. 같은 결과가 나오면 한 장만 보여 줍니다.</p></div>
 <div class="fields"><div><label for="compress-max">긴 변 최대 크기</label><select id="compress-max"><option value="0">원본 크기 유지</option><option value="3000">3000픽셀</option><option value="2048" selected>2048픽셀 (전송용)</option><option value="1280">1280픽셀 (웹용)</option><option value="800">800픽셀</option></select></div><div><label for="compress-type">저장 형식</label><select id="compress-type"><option value="image/jpeg">JPG</option><option value="image/webp">WebP</option></select></div></div>
-<div class="actions"><button type="submit">줄이기</button><button type="reset" class="secondary">처음부터</button></div></form>${status('compress-status', '사진을 선택해 주세요.')}
+<div class="actions"><button type="submit" id="compress-run">줄이기</button><button type="reset" class="secondary">처음부터</button></div></form>${status('compress-status', '사진을 선택해 주세요.')}
+<section id="pair-output" aria-labelledby="pair-heading" hidden>
+<h2 id="pair-heading" tabindex="-1">같은 부분 확대 비교</h2>
+<p class="micro" id="pair-source"></p><div id="pair-options"></div>
+<label class="check" id="pair-scale"><input type="checkbox" id="pair-zoom" checked><span>가운데를 두 배로 확대</span></label>
+<div id="pair-controls"><label for="pair-x">좌우 위치</label><input type="range" id="pair-x" min="0" max="100" value="50"><label for="pair-y">상하 위치</label><input type="range" id="pair-y" min="0" max="100" value="50"></div>
+<p id="pair-advice"></p></section>
 <section id="compress-result" hidden><h2>결과</h2><div class="table-wrap"><table><thead><tr><th>파일</th><th>원본</th><th>결과</th><th>설정</th><th>저장</th></tr></thead><tbody id="compress-body"></tbody></table></div><button id="compress-zip" type="button" class="secondary" hidden>모두 ZIP으로 저장</button></section>`,
-  body: `<h2>어떤 설정으로 시작하면 되나요</h2><p>메신저나 메일로 보낼 사진은 기본값인 긴 변 2048픽셀, 화질 85로 시작하세요. <a href="/guides/photo-size-quality-test/">사진 4장 실측</a>에서 이 설정은 원본보다 22~94% 작았습니다. "500KB 이하" 같은 조건이 있으면 목표 용량 모드를 사용합니다.</p><h2>이 도구가 하는 일</h2>${ol(['사진을 브라우저 메모리에서 엽니다. 서버로 보내지 않습니다.', '회전 정보를 반영해 똑바로 세운 뒤 크기를 줄입니다.', '지정한 화질로 저장하거나, 목표 용량보다 작으면서 화질이 가장 높은 값을 찾습니다.', '화질 모드에서 결과가 원본보다 크면 저장하지 않고 원본을 쓰라고 알려 줍니다.'])}<h2>알아둘 점</h2>${ul(['다시 저장하므로 촬영 시각, 기기, 위치 같은 정보가 결과에서 사라집니다.', '투명한 부분은 흰색으로 채워집니다. 움직이는 GIF와 동영상은 처리하지 않습니다.', '아주 큰 사진은 기기 메모리에 따라 열리지 않을 수 있습니다. 이때는 나눠서 처리하세요.', '결과는 보내기용입니다. 원본은 지우지 마세요.'])}` },
+  body: `<h2>작은 글씨와 무늬를 같이 살리려면</h2>
+<p>예시로 100KB 비교를 누르면 이 화면에서 만든 시험표를 두 번 압축합니다. 가운데 작은 숫자 8과 6의 속이 막히는지, 가는 줄 사이가 붙어 보이는지 살펴보세요. 좌우 위치를 옮겨 색이 바뀌는 경계에 얼룩이 생겼는지도 비교할 수 있습니다.</p>
+<h3>용량은 299바이트 차이인데 픽셀 수는 약 1.93배였습니다</h3>
+<p>2026년 12월 26일 Windows의 Codex 내장 브라우저에서 이 페이지의 1600×1000 시험표를 JPG로 저장했습니다. 긴 변 상한은 2048픽셀이며 원본보다 키우지 않았습니다. 1KB를 1,000바이트로 계산했습니다.</p>
+<div class="table-wrap"><table><caption>같은 시험표를 목표 용량에 맞춘 결과</caption><thead><tr><th>목표와 방식</th><th>가로×세로</th><th>화질 설정</th><th>실제 바이트</th></tr></thead><tbody>
+<tr><th scope="row">100KB 해상도 우선</th><td>982×614</td><td>51.2</td><td>99,081</td></tr>
+<tr><th scope="row">100KB 화질 우선</th><td>708×442</td><td>85.5</td><td>99,380</td></tr>
+<tr><th scope="row">1,000KB 두 방식 동일</th><td>1600×1000</td><td>95</td><td>931,619</td></tr>
+</tbody></table></div>
+<p>100KB 조건에서 앞의 파일은 602,948픽셀, 뒤의 파일은 312,936픽셀입니다. 제출처에서 가로 800픽셀 이상을 요구한다면 둘 중 해상도 우선만 쓸 수 있습니다. 글씨나 질감은 실제 저장 결과로 비교하세요. 글꼴과 압축 방식이 달라지면 기기마다 수치도 달라집니다.</p>
+<h3>두 파일을 만드는 방법</h3><p>해상도 우선은 긴 변을 최대한 유지하며 화질 설정을 40까지 낮춰 봅니다. 화질 우선은 85 아래로 내리는 대신 가로와 세로를 각각 15%씩 줄입니다. 두 방식 모두 상한은 95입니다. 각 단계에서 실제로 저장한 파일의 바이트 수를 확인합니다. 두 화면은 저장 파일을 다시 열어 원본의 같은 영역을 같은 크기로 표시합니다.</p>
+<p>화질 숫자는 브라우저에 요청한 압축 설정입니다. 85가 원본의 85%를 보존한다는 뜻은 아닙니다. 시험표는 글자와 선의 차이를 보기 위한 그림이므로 실제 제출할 사진으로 한 번 더 비교하세요.</p><h2>어떤 설정으로 시작하면 되나요</h2><p>메신저나 메일로 보낼 사진은 기본값인 긴 변 2048픽셀, 화질 85로 시작하세요. <a href="/guides/photo-size-quality-test/">사진 4장 실측</a>에서 이 설정은 원본보다 22~94% 작았습니다. "500KB 이하" 같은 조건이 있으면 목표 용량 모드를 사용합니다.</p><h2>이 도구가 하는 일</h2>${ol(['사진을 브라우저 메모리에서 엽니다. 서버로 보내지 않습니다.', '회전 정보를 반영해 똑바로 세운 뒤 크기를 줄입니다.', '지정한 화질로 저장하거나, 목표 용량보다 작으면서 화질이 가장 높은 값을 찾습니다.', '화질 모드에서 결과가 원본보다 크면 저장하지 않고 원본을 쓰라고 알려 줍니다.'])}<h2>알아둘 점</h2>${ul(['다시 저장하므로 촬영 시각, 기기, 위치 같은 정보가 결과에서 사라집니다.', '투명한 부분은 흰색으로 채워집니다. 움직이는 GIF와 동영상은 처리하지 않습니다.', '아주 큰 사진은 기기 메모리에 따라 열리지 않을 수 있습니다. 이때는 나눠서 처리하세요.', '결과는 보내기용입니다. 원본은 지우지 마세요.'])}` },
 { slug: 'photo-location', name: '사진 위치정보 확인·삭제', icon: '⌖', group: '개인정보', short: '사진에 남은 촬영 장소와 시각을 확인하고, 화질 손실 없이 지운 사본을 만듭니다.', guide: ['remove-photo-location', 'google-takeout-photo-dates'],
   title: '사진 위치정보(EXIF) 확인·삭제', description: '사진에 남은 GPS 좌표, 촬영 시각, 기기 정보를 확인하고 화질 변화 없이 지운 사본을 저장합니다. 파일은 업로드되지 않습니다.',
   ui: `<form id="location-form">${drop('location-drop', 'location-files', true, 'image/jpeg,image/png,image/webp', 'JPG, PNG, WebP 사진 선택 (최대 50장)', '여기로 끌어다 놓아도 됩니다.')}<label class="check"><input id="location-date" type="checkbox"><span>촬영 시각은 남기기 (앨범 정렬용)</span></label><div class="actions"><button type="submit">확인하고 정보 지운 사본 만들기</button><button type="reset" class="secondary">처음부터</button></div></form>${status('location-status', '사진을 선택해 주세요.')}<section id="location-result" hidden><h2>확인 결과</h2><button id="location-zip" type="button" class="secondary" hidden>정보를 지운 사본 모두 ZIP으로 저장</button><div id="location-list"></div></section>`,
@@ -69,6 +88,7 @@ const trust = [
 ['/terms/', '이용 안내', '도구와 글을 안전하게 사용하기 위한 기준입니다.', `
 <h2>무료로 사용할 수 있습니다</h2><p>도구는 개인과 업무 용도로 무료로 쓸 수 있습니다. 결과 파일의 권리는 원본의 권리자에게 있으며 KYD는 권리를 주장하지 않습니다. 사용할 권한이 있는 파일만 선택하세요.</p><h2>원본을 보관하세요</h2><p>도구는 원본을 바꾸거나 지우지 않지만, 결과를 확인하기 전에 원본을 지우지 마세요. 브라우저, 기기, 파일 상태에 따라 처리하지 못하거나 결과가 다를 수 있습니다.</p><h2>보장하지 않는 것</h2><p>여권이나 원서의 접수 통과, 사진의 완전한 복구, 모든 숨은 정보의 제거를 보장하지 않습니다. 중요한 신청은 접수 기관의 안내를, 삭제와 복구는 서비스의 공식 안내를 우선하세요.</p><h2>글과 자료의 이용</h2><p>KYD가 만든 글은 출처를 밝히고 일부를 인용할 수 있습니다. 시험 파일과 점검표는 자유롭게 사용할 수 있습니다. 실험에 쓴 사진의 이용 조건은 글에 적힌 출처를 따릅니다.</p>`],
 ['/updates/', '변경 기록', '날짜만 바꾸지 않고 실제로 달라진 내용을 기록합니다.', `
+<h2>2026년 12월 26일</h2><p><a href="/tools/photo-compress/">사진 용량 줄이기</a>에서 같은 용량 제한 안에 들어가는 두 가지 결과를 비교할 수 있습니다. 직접 만든 시험표를 넣어 해상도와 화질 차이를 확인하고, 저장 파일의 같은 위치를 확대해 볼 수 있습니다.</p>
 <h2>2026년 12월 13일</h2><ul><li><a href="/tools/id-photo/">여권사진 도구</a>에 원본 형식·용량·픽셀 확인, 두 선으로 재는 머리 길이와 연습용 그림을 추가했습니다. 온라인 재발급 파일 안내와 규격을 외교부 자료로 다시 확인했습니다.</li><li><a href="/#experiment">압축 실험</a>에서 기존 측정 자료 96건을 조건별로 비교할 수 있습니다.</li><li><a href="/tools/folder-compare/#folder-trial">폴더 비교 연습</a>을 추가하고 빠른 비교에서 확인할 수 없는 내용은 결과에 구분해 표시했습니다.</li></ul><h2>2026년 12월 4일</h2><ul><li>검색에 색인되지 않던 영어 페이지 18개를 내리고, 같은 주제의 한국어 페이지로 연결했습니다.</li><!--IFMAIL--><li>문의 이메일을 공개하고 <a href="/privacy/">개인정보 처리 안내</a>에 이메일 문의의 처리 방법을 추가했습니다.</li><!--/IFMAIL--></ul><h2>2026년 11월 24일</h2><ul><li>한국어를 기본으로 바꾸고 이전 영어 안내는 영어 페이지로 옮겼습니다(12월 4일에 내림).</li><li>사진 용량 줄이기, 위치정보 확인·삭제, 중복 파일 찾기, 폴더 비교, 증명사진 크기 맞추기 도구를 새로 만들었습니다.</li><li>사진 4장의 96개 저장 결과와 폴더 비교 시험 자료를 공개했습니다.</li><li>한국어 가이드 12편을 실었습니다. Apple, Google, 외교부의 공식 안내를 이날 확인했습니다.</li></ul><h2>2026년 10월 15일</h2><p>파일 복사 확인을 위한 시험 파일 5개와 결과 자료를 공개했습니다.</p><h2>2026년 10월 7일~12일</h2><p>사이트 주제를 사진 백업과 파일 관리로 좁혔습니다. 주제와 관련 없는 이전 글 41편과 도구 4개를 내리고, 영어 가이드 6편을 실었습니다.</p>`],
 ];
 module.exports = { tools, trust, REPO };

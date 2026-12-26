@@ -41,18 +41,77 @@
     const form = $('compress-form'), input = $('compress-files'); let results = [];
     dropzone($('compress-drop'), input);
     const mode = () => form.elements.mode.value;
-    const sync = () => { $('quality-box').hidden = mode() !== 'quality'; $('target-box').hidden = mode() !== 'target'; say('quality-value', $('compress-quality').value); };
+    let demo = false, generation = 0;
+    const sync = () => {
+      $('quality-box').hidden = mode() !== 'quality';
+      $('target-box').hidden = $('compress-target').disabled = mode() === 'quality';
+      $('pair-help').hidden = mode() !== 'pair';
+      say('compress-run', mode() === 'pair' ? (demo ? '시험표 비교하기' : '사진 비교하기') : '줄이기');
+      say('quality-value', $('compress-quality').value);
+    };
     form.addEventListener('input', sync); sync();
-    const clear = () => { release(); results = []; $('compress-result').hidden = true; $('compress-body').replaceChildren(); };
-    input.addEventListener('change', () => { clear(); say('compress-status', input.files.length ? `${input.files.length}개 선택했습니다. 설정을 확인하고 줄이기를 누르세요.` : '사진을 선택해 주세요.'); });
+    const clear = () => {
+      generation++; release(); results = [];
+      if (window.KYDPair) window.KYDPair.clear();
+      $('compress-result').hidden = true; $('compress-zip').hidden = true; $('compress-body').replaceChildren();
+    };
+    form.addEventListener('input', () => {
+      if (mode() !== 'pair') demo = false;
+      if (!$('pair-output').hidden || $('compress-run').disabled) {
+        clear(); say('compress-status', '설정이 바뀌었습니다. 다시 실행해 주세요.');
+      }
+    });
+    input.addEventListener('change', () => {
+      demo = false; clear(); sync();
+      say('compress-status', input.files.length ? input.files.length + '개 선택했습니다. 설정을 확인해 주세요.' : '사진을 선택해 주세요.');
+    });
+    $('pair-sample').addEventListener('click', () => {
+      if ($('compress-run').disabled) return;
+      input.value = ''; demo = true; form.elements.mode.value = 'pair';
+      $('compress-target').value = '100'; $('compress-max').value = '2048'; $('compress-type').value = 'image/jpeg';
+      sync(); form.requestSubmit();
+    });
     form.addEventListener('submit', guard(form, async () => {
-      clear(); const files = list(input);
-      if (!files.length) return say('compress-status', '사진을 먼저 선택해 주세요.');
+      clear(); const files = list(input), run = generation;
+      if (!files.length && !demo) return say('compress-status', '사진을 먼저 선택해 주세요.');
       if (files.length > 50) return say('compress-status', '한 번에 50장까지 처리할 수 있습니다. 나눠서 선택해 주세요.');
       const type = $('compress-type').value, ext = type === 'image/webp' ? 'webp' : 'jpg', max = Number($('compress-max').value), target = Number($('compress-target').value) * 1000;
       if (mode() === 'target' && !(target >= 10000 && target <= 2e7)) return say('compress-status', '목표 용량은 10~20,000KB 사이로 입력해 주세요.');
+      if (mode() === 'pair') {
+        if (!demo && files.length !== 1) return say('compress-status', '비교하려면 사진 한 장을 선택해 주세요.');
+        const P = window.KYDPair, active = () => run === generation;
+        let source; const opened = [];
+        say('compress-status', '용량을 맞추고 저장한 파일을 다시 열고 있습니다.');
+        try {
+          if (!P) throw new Error('비교 도구를 불러오지 못했습니다. 새로고침해 주세요.');
+          source = demo ? P.sample() : await decode(files[0]);
+          const name = demo ? 'KYD 시험표' : files[0].name;
+          const rect = { x: 0, y: 0, w: source.width, h: source.height };
+          const choices = await P.candidates(C.fitWithin(rect.w, rect.h, max), target, size => {
+            const canvas = paint(source, rect, size.w, size.h);
+            return q => encode(canvas, type, q);
+          }, active);
+          if (!active()) return;
+          if (!choices.length) throw new Error('목표 용량을 높여 다시 시도해 주세요.');
+          for (const item of choices) {
+            item.bmp = await decode(item.blob); opened.push(item.bmp);
+            if (!active()) return;
+          }
+          P.show(choices, rect, name, target, (blob, i, label) =>
+            link(blob, rename(name, ext, choices.length === 1 ? '_결과' : i ? '_화질' : '_해상도'), label));
+          opened.length = 0; // ownership transferred to the preview
+          say('compress-status', name + ' · ' + ext.toUpperCase() + ' · ' + (target / 1000) + 'KB 이하로 만든 결과입니다.');
+        } catch (e) {
+          if (active()) { clear(); say('compress-status', e.message); }
+        } finally {
+          if (source && source.close) source.close();
+          opened.forEach(b => b.close());
+        }
+        return;
+      }
       let before = 0, after = 0;
       for (let i = 0; i < files.length; i++) {
+        if (run !== generation) return;
         const f = files[i]; say('compress-status', `${i + 1}/${files.length} 처리 중: ${f.name}`);
         try {
           const bmp = await decode(f), full = { x: 0, y: 0, w: bmp.width, h: bmp.height }; let size = C.fitWithin(bmp.width, bmp.height, max), blob, note = '';
@@ -66,16 +125,18 @@
           bmp.close(); const bigger = blob.size >= f.size, name = rename(f.name, ext, '_줄임');
           const kept = bigger && mode() === 'quality';
           before += f.size; after += kept ? f.size : blob.size;
-          if (!kept) results.push({ name, bytes: await read(blob) });
+          const bytes = kept ? null : await read(blob);
+          if (run !== generation) return;
+          if (!kept) results.push({ name, bytes });
           $('compress-body').append(row([f.name, C.bytes(f.size), kept ? '원본이 더 작음' : C.bytes(blob.size), kept ? '-' : `${size.w}×${size.h}, ${note}`, kept ? '원본을 쓰세요' : link(blob, name)]));
-        } catch (err) { $('compress-body').append(row([f.name, C.bytes(f.size), '처리 못 함', err.message, '-'])); }
+        } catch (err) { if (run !== generation) return; $('compress-body').append(row([f.name, C.bytes(f.size), '처리 못 함', err.message, '-'])); }
         $('compress-result').hidden = false;
       }
       say('compress-status', before ? `완료: ${C.bytes(before)} → ${C.bytes(after)} (${Math.max(0, Math.round((1 - after / before) * 100))}% 감소). 원본 파일은 바뀌지 않았습니다.` : '처리한 사진이 없습니다. 표의 이유를 확인해 주세요.');
       $('compress-zip').hidden = results.length < 2;
     }));
     $('compress-zip').addEventListener('click', () => save(new Blob([C.zip(results)], { type: 'application/zip' }), 'kyd-photos.zip'));
-    form.addEventListener('reset', () => setTimeout(() => { clear(); sync(); say('compress-status', '사진을 선택해 주세요.'); }, 0));
+    form.addEventListener('reset', () => { demo = false; clear(); setTimeout(() => { sync(); say('compress-status', '사진을 선택해 주세요.'); }, 0); });
   }
 
   // ---- 사진 위치정보 확인·삭제 ----------------------------------------------

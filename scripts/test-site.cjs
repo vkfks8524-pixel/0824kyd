@@ -89,7 +89,29 @@ let n = 0; const ok = (v, m) => { n++; assert.ok(v, m); }, eq = (a, b, m) => { n
   eq(series.flat().length,96);
   eq(series,data.photos.map(p=>p.table.map(([size,,format,q,b])=>[size,format,q,b])));
   for (const u of ['/tools/id-photo/', '/tools/folder-compare/']) ok(read(u).includes('예시') || read(u).includes('시험 파일'));
-  for (const name of ['bench','trial']) {
+  const pair = require('../assets/ko/pair.js');
+  const pairSize = { w: 1600, h: 1000 };
+  const simulated = s => async quality => ({ size: Math.round(quality * s.w * s.h / 10) });
+  const comparison = await pair.candidates(pairSize, 100000, simulated);
+  eq(comparison.length, 2);
+  eq(comparison[0].w, 1600);
+  ok(comparison[0].quality >= .4 && comparison[0].quality < .85);
+  ok(comparison[1].quality >= .85 && comparison[1].w < 1600);
+  ok(comparison.every(p => p.blob.size <= 100000));
+  eq((await pair.candidates(pairSize, 200000, simulated)).length, 1);
+  eq((await pair.candidates(pairSize, 136000, simulated)).length, 1);
+  eq(await pair.candidates(pairSize, 100000, simulated, () => false), []);
+  eq(pair.region(1600, 1000, 50, 50), {x:704, y:404, side:192});
+  eq(pair.region(1600, 1000, 50, 50, true), {x:752, y:452, side:96});
+  eq(pair.region(1600, 1000, 100, 100, true), {x:1504, y:904, side:96});
+  for (const [w,h,px] of [[982,614,602948],[708,442,312936]]) {
+    eq(w * h, px);
+    ok(read('/tools/photo-compress/').includes(px.toLocaleString('en-US') + '픽셀'));
+  }
+  eq(pair.region(20, 600, 100, 100), {x:0, y:580, side:20});
+  eq(pair.region(1800, 60, 100, 0), {x:1740, y:0, side:60});
+  for (const id of ['pair-x','pair-y','pair-sample','pair-output','compress-run']) ok(read('/tools/photo-compress/').includes('id="' + id + '"'));
+  for (const name of ['bench','trial','pair']) {
     const code = fs.readFileSync(path.join(pub,'assets/ko',name+'.js'),'utf8');
     ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie/.test(code), name);
   }
